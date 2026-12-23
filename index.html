@@ -29,14 +29,14 @@
   <header class="topbar">
     <div><strong>Cyber Ops VUT</strong> <span id="candBadge" style="color:var(--muted);margin-left:8px;">Briefing</span></div>
     <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-      <span class="pill" id="progPill">0 / 20</span><span class="pill" id="timerPill">75:00</span><span class="pill" id="auditPill">Tab/Blur: 0 (0s)</span>
+      <span class="pill" id="progPill">0 / 35</span><span class="pill" id="timerPill">120:00</span><span class="pill" id="auditPill">Tab/Blur: 0 (0s)</span>
       <button class="secondary" id="graderBtn" type="button">Captain Grader</button>
     </div>
   </header>
   <main class="center-wrap">
     <section class="card" id="briefingCard">
       <h1>ASC Tryout Theory Exam</h1>
-      <p class="subtitle">20 Questions &bull; 100 Points &bull; 75 Minutes &bull; Blind Candidate Screening</p>
+      <p class="subtitle">35 Questions &bull; 100 Points &bull; 120 Minutes &bull; Blind Candidate Screening</p>
       <div class="rules"><strong>Exam Rules &amp; Team Integrity</strong><ul>
         <li><strong>No AI or external tools:</strong> Do not use LLMs, code assistants, or outside tabs/windows.</li>
         <li><strong>Team impact:</strong> Honesty determines whether you belong on Cyber Ops VUT. Cheating affects the whole team's credibility.</li>
@@ -73,7 +73,7 @@
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;"><h2 style="margin:0;">Captain Blind Grader</h2><button class="secondary" id="closeGraderBtn" type="button">Close</button></div>
       <p style="color:var(--muted);">Paste a candidate's JSON export to inspect audit logs, auto-scored MCQs, manual rubric scores, and tie-breaker (Q2, Q4, Q15, Q16, Q19).</p>
       <textarea id="graderInput" placeholder="Paste candidate JSON here..."></textarea>
-      <div class="btn-row" style="margin-top:10px;"><button id="loadGraderBtn" type="button">Load JSON</button><div style="display:flex;gap:8px;flex-wrap:wrap;"><span class="pill" id="graderTotalPill">Score: 0 / 100</span><span class="pill" id="graderTiePill">Tie-Breaker: 0 / 27</span></div></div>
+      <div class="btn-row" style="margin-top:10px;"><button id="loadGraderBtn" type="button">Load JSON</button><div style="display:flex;gap:8px;flex-wrap:wrap;"><span class="pill" id="graderTotalPill">Score: 0 / 165</span><span class="pill" id="graderTiePill">Tie-Breaker: 0 / 27</span></div></div>
       <div id="graderOut" style="margin-top:16px;"></div>
     </section>
   </main>
@@ -99,9 +99,24 @@ const QUESTIONS=[
   {id:"Q18",sec:"C",pts:6,type:"text",prompt:"Describe a concrete 30-minute daily habit during exams to keep cluster prep moving without lab access."},
   {id:"Q19",sec:"C",pts:6,type:"text",prompt:"25 minutes left and a full run won't finish. How do you triage between one more tweak vs. valid artifacts?"},
   {id:"Q20",sec:"C",pts:6,type:"text",prompt:"What does honest post-mortem reporting mean on a cluster team?"}
+  ,{id:"Q21",sec:"A",pts:4,type:"text",prompt:"1.1 Can you explain what Slurm is?"}
+  ,{id:"Q22",sec:"A",pts:4,type:"text",prompt:"1.2 Why is Slurm important for a multi-user platform?"}
+  ,{id:"Q23",sec:"A",pts:5,type:"text",prompt:"1.3 Conceptually, what is the difference between the Slurm daemon/program on worker nodes and on the head node?"}
+  ,{id:"Q24",sec:"A",pts:4,type:"text",prompt:"1.4 Why would you possibly not want Slurm working at full blast on the head node?"}
+  ,{id:"Q25",sec:"A",pts:5,type:"text",prompt:"1.5 With NFS exporting /home and /opt in a Rocky Linux setup, why would we not need to reinstall programs on compute nodes that were installed on the head node?"}
+  ,{id:"Q26",sec:"A",pts:3,type:"text",prompt:"1.6 What are 2 possible ways you would access the head node via SSH?"}
+  ,{id:"Q27",sec:"B",pts:5,type:"text",prompt:"2.1 Give 5 layers of optimization that can be done to any program."}
+  ,{id:"Q28",sec:"B",pts:4,type:"text",prompt:"2.2 Explain what top does (and how htop/btop relate)."}
+  ,{id:"Q29",sec:"B",pts:6,type:"text",prompt:"2.3 Write a Bash script to install 5 programs and echo into the terminal that it is done when all have been installed."}
+  ,{id:"Q30",sec:"B",pts:4,type:"text",prompt:"2.4 Explain the difference between installing using an installation script and installing from source."}
+  ,{id:"Q31",sec:"B",pts:5,type:"text",prompt:"2.5 Explain the general process of building from source using gcc and make."}
+  ,{id:"Q32",sec:"B",pts:4,type:"text",prompt:"2.6 In what stage do you tweak the compilation flags for that program?"}
+  ,{id:"Q33",sec:"B",pts:4,type:"text",prompt:"2.7 Why would you want to build from source as opposed to using an installer?"}
+  ,{id:"Q34",sec:"B",pts:3,type:"text",prompt:"2.8 What is a common place to get source code?"}
+  ,{id:"Q35",sec:"C",pts:8,type:"text",prompt:"3 Scenario: You finished edits to a document your colleagues need on GitHub. What is the process to push it to the remote repo? (Bonus: how do you resolve a conflict between local and remote changes?)"}
 ];
 const TIE_IDS=["Q2","Q4","Q15","Q16","Q19"],KEY="cyberops_asc_tryout_v2";
-let idx=0,remainingSec=75*60,submitted=false,answers={},manualScores={},awayStartedAt=null;
+let idx=0,remainingSec=120*60,submitted=false,answers={},manualScores={},awayStartedAt=null;
 let audit={tabSwitches:0,blurEvents:0,fullscreenExits:0,totalAwaySec:0,events:[]};
 const $=id=>document.getElementById(id);
 function save(){localStorage.setItem(KEY,JSON.stringify({candCode:$("candCode").value.trim(),idx,remainingSec,submitted,answers,audit}));}
@@ -113,7 +128,7 @@ function payload(){let autoScore=0;for(const q of QUESTIONS)if(q.type==="mcq"&&a
 function download(name,text,mime){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type:mime}));a.download=name;a.click();}
 function toTxt(p){const a=p.audit||{};const logs=(a.events||[]).map(e=>"  - "+e.at+" | "+e.kind+(e.durationSec!=null?" | away "+e.durationSec+"s":""));return["TEAM: "+p.team,"CANDIDATE: "+p.candidateCode,"SUBMITTED: "+p.submittedAt,"AUTO SCORE: "+p.autoScore,"TAB/BLUR: "+((a.tabSwitches||0)+(a.blurEvents||0))+" | FS EXITS: "+(a.fullscreenExits||0)+" | AWAY: "+(a.totalAwaySec||0)+"s","AUDIT LOG:",...(logs.length?logs:["  - none"]),"",...QUESTIONS.map(q=>q.id+" ("+q.pts+" pts): "+(q.type==="mcq"?(q.opts[p.answers[q.id]]??"[no answer]"):(p.answers[q.id]||"[no answer]")))].join("\n");}
 function finish(auto){if(submitted)return;submitted=true;save();const p=payload();$("examCard").classList.add("hidden");$("doneCard").classList.remove("hidden");$("donePreview").textContent=JSON.stringify(p,null,2);if(auto)alert("Time is up. Your exam is ready to export.");}
-function loadGrader(p){manualScores={};let auto=0;const a=p.audit||{};let html='<p style="color:var(--muted);">Candidate: <strong>'+(p.candidateCode||"ANON")+'</strong> • Tab/Blur: <strong>'+((a.tabSwitches||0)+(a.blurEvents||0))+'</strong> • FS Exits: <strong>'+(a.fullscreenExits||0)+'</strong> • Away: <strong>'+(a.totalAwaySec||0)+'s</strong></p><pre>'+String(JSON.stringify(a.events||[],null,2)).replace(/</g,"&lt;")+'</pre>';for(const q of QUESTIONS){const v=(p.answers||{})[q.id];if(q.type==="mcq"){const ok=v===q.ans;if(ok)auto+=q.pts;html+='<div style="border-top:1px solid var(--border);padding:12px 0;"><strong>'+q.id+' (Auto: '+(ok?q.pts:0)+'/'+q.pts+')</strong><div style="color:var(--muted);">'+(q.opts[v]??"[no answer]")+' • Key: '+q.opts[q.ans]+'</div></div>';}else{manualScores[q.id]=0;html+='<div style="border-top:1px solid var(--border);padding:12px 0;"><strong>'+q.id+(TIE_IDS.includes(q.id)?" [TIE-BREAKER]":"")+' (Max '+q.pts+')</strong><div>'+String(v||"[no answer]").replace(/</g,"&lt;")+'</div><label style="color:var(--muted);display:block;margin-top:6px;">Score: <input type="number" min="0" max="'+q.pts+'" step="0.5" value="0" data-q="'+q.id+'" style="width:90px;"/></label></div>';}}$("graderOut").innerHTML=html;const recalc=()=>{const m=Object.values(manualScores).reduce((x,y)=>x+y,0);const t=TIE_IDS.reduce((x,id)=>x+(manualScores[id]||0),0);$("graderTotalPill").textContent="Score: "+(auto+m).toFixed(1)+" / 100";$("graderTiePill").textContent="Tie-Breaker: "+t.toFixed(1)+" / 27";};$("graderOut").querySelectorAll("input[data-q]").forEach(inp=>inp.addEventListener("input",()=>{const q=QUESTIONS.find(x=>x.id===inp.dataset.q);manualScores[inp.dataset.q]=Math.min(q.pts,Math.max(0,parseFloat(inp.value)||0));recalc();}));recalc();}
+function loadGrader(p){manualScores={};let auto=0;const a=p.audit||{};let html='<p style="color:var(--muted);">Candidate: <strong>'+(p.candidateCode||"ANON")+'</strong> • Tab/Blur: <strong>'+((a.tabSwitches||0)+(a.blurEvents||0))+'</strong> • FS Exits: <strong>'+(a.fullscreenExits||0)+'</strong> • Away: <strong>'+(a.totalAwaySec||0)+'s</strong></p><pre>'+String(JSON.stringify(a.events||[],null,2)).replace(/</g,"&lt;")+'</pre>';for(const q of QUESTIONS){const v=(p.answers||{})[q.id];if(q.type==="mcq"){const ok=v===q.ans;if(ok)auto+=q.pts;html+='<div style="border-top:1px solid var(--border);padding:12px 0;"><strong>'+q.id+' (Auto: '+(ok?q.pts:0)+'/'+q.pts+')</strong><div style="color:var(--muted);">'+(q.opts[v]??"[no answer]")+' • Key: '+q.opts[q.ans]+'</div></div>';}else{manualScores[q.id]=0;html+='<div style="border-top:1px solid var(--border);padding:12px 0;"><strong>'+q.id+(TIE_IDS.includes(q.id)?" [TIE-BREAKER]":"")+' (Max '+q.pts+')</strong><div>'+String(v||"[no answer]").replace(/</g,"&lt;")+'</div><label style="color:var(--muted);display:block;margin-top:6px;">Score: <input type="number" min="0" max="'+q.pts+'" step="0.5" value="0" data-q="'+q.id+'" style="width:90px;"/></label></div>';}}$("graderOut").innerHTML=html;const recalc=()=>{const m=Object.values(manualScores).reduce((x,y)=>x+y,0);const t=TIE_IDS.reduce((x,id)=>x+(manualScores[id]||0),0);$("graderTotalPill").textContent="Score: "+(auto+m).toFixed(1)+" / 165";$("graderTiePill").textContent="Tie-Breaker: "+t.toFixed(1)+" / 27";};$("graderOut").querySelectorAll("input[data-q]").forEach(inp=>inp.addEventListener("input",()=>{const q=QUESTIONS.find(x=>x.id===inp.dataset.q);manualScores[inp.dataset.q]=Math.min(q.pts,Math.max(0,parseFloat(inp.value)||0));recalc();}));recalc();}
 $("startBtn").addEventListener("click",async()=>{if(!$("candCode").value.trim())return alert("Enter an anonymous candidate code.");if(!$("pledgeBox").checked)return alert("Accept the rules pledge first.");$("candBadge").textContent=$("candCode").value.trim();$("briefingCard").classList.add("hidden");$("examCard").classList.remove("hidden");renderQuestion();save();try{if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();}catch{}});
 $("prevBtn").addEventListener("click",()=>{if(idx>0){idx--;renderQuestion();save();}});
 $("nextBtn").addEventListener("click",()=>{if(idx<QUESTIONS.length-1){idx++;renderQuestion();save();}});
@@ -136,3 +151,4 @@ if(saved){try{const d=JSON.parse(saved);if(d.candCode)$("candCode").value=d.cand
 </script>
 </body>
 </html>
+
