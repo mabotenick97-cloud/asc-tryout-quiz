@@ -1,0 +1,227 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cyber Ops VUT - ASC Tryout Exam</title>
+  <style>
+    :root { --bg:#0b1020; --card:#131b31; --text:#e6ecf8; --muted:#9fb0d0; --accent:#4ea8de; --warn:#f59e0b; --ok:#22c55e; --border:#263455; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--text); line-height:1.5; }
+    .wrap { max-width: 920px; margin: 0 auto; padding: 24px 16px 80px; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:20px; margin-bottom:16px; }
+    h1,h2,h3 { margin:0 0 10px; }
+    .muted { color:var(--muted); font-size:0.92rem; }
+    .row { display:flex; gap:12px; flex-wrap:wrap; align-items:center; justify-content:space-between; }
+    .sticky { position:sticky; top:0; z-index:20; background:rgba(11,16,32,0.94); backdrop-filter:blur(8px); border-bottom:1px solid var(--border); padding:10px 16px; }
+    button { background:var(--accent); color:#07111f; border:0; border-radius:8px; padding:10px 16px; font-weight:700; cursor:pointer; }
+    button.secondary { background:#223052; color:var(--text); }
+    input[type="text"], textarea { width:100%; background:#0c1326; color:var(--text); border:1px solid var(--border); border-radius:8px; padding:10px; font:inherit; }
+    textarea { min-height:92px; resize:vertical; }
+    .q { border-top:1px solid var(--border); padding-top:14px; margin-top:14px; }
+    .opt { display:block; margin:6px 0; cursor:pointer; }
+    .pill { display:inline-block; padding:3px 9px; border-radius:999px; font-size:0.8rem; background:#1e2c4d; color:var(--text); margin-right:6px; }
+    .hidden { display:none; }
+    pre { background:#090e1c; border:1px solid var(--border); padding:12px; border-radius:8px; overflow:auto; max-height:360px; font-size:0.84rem; }
+  </style>
+</head>
+<body>
+  <div class="sticky">
+    <div class="wrap row" style="padding:0;">
+      <div><strong>Cyber Ops VUT</strong> <span class="muted" id="candBadge">Not started</span></div>
+      <div class="row">
+        <span class="pill" id="timerPill">75:00</span>
+        <span class="pill" id="auditPill">Tab/Blur: 0</span>
+        <button class="secondary" id="toggleReviewBtn" type="button">Captain Grader</button>
+      </div>
+    </div>
+  </div>
+  <div class="wrap">
+    <section class="card" id="checkinCard">
+      <h1>ASC Tryout Exam - Theory &amp; Team Fit (100 pts)</h1>
+      <p class="muted">Closed-book theory exam based on <code>chpc-tech-eval/scc</code>, general HPC concepts, and teamwork scenarios. <strong>Notice:</strong> Browser tab-switch/blur/fullscreen logs are soft audit trails - not OS-level lockdown (like Safe Exam Browser) and cannot prevent secondary devices.</p>
+      <label class="muted">Anonymous Candidate Code (e.g., CAND-A)</label>
+      <input type="text" id="candCode" placeholder="CAND-A" style="margin:6px 0 12px;" />
+      <label class="opt"><input type="checkbox" id="pledgeBox" /> I agree to complete this exam independently without external tabs, AI tools, or lab shortcuts, and to export my JSON/TXT submission at the end.</label>
+      <div style="margin-top:14px;" class="row">
+        <button id="startBtn" type="button">Start Exam &amp; Request Fullscreen</button>
+        <span class="muted">Drafts auto-save locally in this browser.</span>
+      </div>
+    </section>
+    <section class="card hidden" id="examCard">
+      <div id="questionsContainer"></div>
+      <div class="row" style="margin-top:20px;">
+        <button id="submitBtn" type="button">Submit Exam</button>
+        <button class="secondary" id="exportJsonBtn" type="button">Export JSON</button>
+        <button class="secondary" id="exportTxtBtn" type="button">Export TXT</button>
+      </div>
+    </section>
+    <section class="card hidden" id="doneCard">
+      <h2>Submission Recorded Locally</h2>
+      <p class="muted">Export your JSON or TXT file below and send it to the Team Captain. Do not close this tab until your file is downloaded.</p>
+      <div class="row" style="margin-bottom:12px;">
+        <button id="doneJsonBtn" type="button">Download JSON</button>
+        <button class="secondary" id="doneTxtBtn" type="button">Download TXT</button>
+      </div>
+      <pre id="summaryPre"></pre>
+    </section>
+    <section class="card hidden" id="graderCard">
+      <h2>Captain Blind Grader &amp; Tie-Breaker</h2>
+      <p class="muted">Paste a candidate's exported JSON here to inspect their audit log, auto-scored MCQs (Q1, Q3, Q6, Q10), manual rubric scores, and tie-breaker total (Q2, Q4, Q15, Q16, Q19).</p>
+      <textarea id="graderInput" placeholder="Paste exported JSON here..."></textarea>
+      <div style="margin-top:10px;" class="row">
+        <button id="loadJsonBtn" type="button">Load Candidate JSON</button>
+        <span class="pill" id="graderScorePill">Score: 0 / 100</span>
+        <span class="pill" id="tiePill">Tie-Breaker (Q2,Q4,Q15,Q16,Q19): 0 / 27</span>
+      </div>
+      <div id="graderList" style="margin-top:14px;"></div>
+    </section>
+  </div>
+<script>
+const QUESTIONS = [
+  { id:"Q1", sec:"A", pts:3, type:"mcq", prompt:"Primary division of responsibility between head node and compute nodes in the SCC repo?", opts:["Head node runs all MPI ranks; compute nodes only store backups","Head node handles orchestration/access/shared services; compute nodes execute heavy parallel workloads","Compute nodes manage DNS and external auth","Both roles are identical"], ans:1 },
+  { id:"Q2", sec:"A", pts:4, type:"text", prompt:"After configuring nftables on cluster nodes, which checks come next before multi-node jobs, and why does order matter?" },
+  { id:"Q3", sec:"A", pts:3, type:"mcq", prompt:"True/False: NTP is purely cosmetic for logs and has no impact on distributed filesystems or tooling.", opts:["True","False"], ans:1 },
+  { id:"Q4", sec:"A", pts:5, type:"text", prompt:"Explain NFS in plain terms. Give one advantage for a student cluster team and one parallel I/O risk." },
+  { id:"Q5", sec:"A", pts:4, type:"text", prompt:"Why use SSH keys/ProxyJump and overlay/VPN routing instead of ad-hoc password logins across nodes?" },
+  { id:"Q6", sec:"A", pts:4, type:"mcq", prompt:"Which Git workflow best prevents overwriting a teammate's config changes?", opts:["Force-push to main","Branch off dev, sync updates regularly, test, and open a PR","Overwrite files via chat","Edit on head node without commits"], ans:1 },
+  { id:"Q7", sec:"A", pts:5, type:"text", prompt:"Why use tmux or screen for long benchmark runs or multi-hop SSH sessions?" },
+  { id:"Q8", sec:"A", pts:6, type:"text", prompt:"Describe one symptom of mismatched UIDs/users across nodes and how disciplined provisioning prevents it." },
+  { id:"Q9", sec:"B", pts:4, type:"text", prompt:"Contrast strong vs. weak scaling, and explain why adding MPI ranks can plateau or slow down a run." },
+  { id:"Q10", sec:"B", pts:4, type:"mcq", prompt:"What does parallel efficiency show that raw wall-clock time alone does not?", opts:["AVX-512 support","How effectively extra ranks convert into speedup vs. ideal scaling","Total /home capacity","License type"], ans:1 },
+  { id:"Q11", sec:"B", pts:5, type:"text", prompt:"Why keep physics inputs fixed across flag/rank tests and separate heavy output/visualisation from timed runs?" },
+  { id:"Q12", sec:"B", pts:5, type:"text", prompt:"Explain compiler optimization flags conceptually and name one risk of chasing aggressive flags blindly." },
+  { id:"Q13", sec:"B", pts:5, type:"text", prompt:"Why must MPI ranks and OpenMP/BLAS threads be balanced instead of maximizing both?" },
+  { id:"Q14", sec:"B", pts:6, type:"text", prompt:"Match (a) FLOP/s math throughput, (b) memory bandwidth, and (c) interconnect latency/bisection to classic HPC benchmarks." },
+  { id:"Q15", sec:"B", pts:6, type:"text", prompt:"A benchmark stalls during startup/I/O on a shared mount. List three hypotheses in order before editing source code." },
+  { id:"Q16", sec:"C", pts:6, type:"text", prompt:"A teammate wants a hard reset during a timed block despite penalty rules. How do you respond and check first?" },
+  { id:"Q17", sec:"C", pts:6, type:"text", prompt:"Two teammates debug different layers without notes for two hours. How do you structure handoffs?" },
+  { id:"Q18", sec:"C", pts:6, type:"text", prompt:"Describe a concrete 30-minute daily habit during exams to keep cluster prep moving without lab access." },
+  { id:"Q19", sec:"C", pts:6, type:"text", prompt:"25 minutes left and a full run won't finish. How do you triage between one more tweak vs. valid artifacts?" },
+  { id:"Q20", sec:"C", pts:6, type:"text", prompt:"What does honest post-mortem reporting mean on a cluster team?" }
+];
+const TIE_IDS = ["Q2","Q4","Q15","Q16","Q19"];
+const STORAGE_KEY = "cyberops_asc_tryout_v1";
+let remainingSec = 75 * 60, submitted = false, answers = {}, manualScores = {};
+let audit = { tabSwitches:0, blurEvents:0, fullscreenExits:0, events:[] };
+function logAudit(kind){
+  if (submitted || document.getElementById("examCard").classList.contains("hidden")) return;
+  if (kind==="tab") audit.tabSwitches++;
+  if (kind==="blur") audit.blurEvents++;
+  if (kind==="fs_exit") audit.fullscreenExits++;
+  audit.events.push({ kind, at: new Date().toISOString() });
+  document.getElementById("auditPill").textContent = "Tab/Blur: " + (audit.tabSwitches + audit.blurEvents);
+  saveState();
+}
+function saveState(){
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ candCode: document.getElementById("candCode").value.trim(), remainingSec, submitted, audit, answers, manualScores }));
+}
+function renderQuestions(){
+  const c = document.getElementById("questionsContainer"); c.innerHTML = "";
+  for (const q of QUESTIONS){
+    const div = document.createElement("div"); div.className = "q";
+    div.innerHTML = '<span class="pill">Section ' + q.sec + '</span><span class="pill">' + q.pts + ' pts</span><strong>' + q.id + '. ' + q.prompt + '</strong>';
+    if (q.type === "mcq"){
+      q.opts.forEach((opt, i) => {
+        const lbl = document.createElement("label"); lbl.className = "opt";
+        const checked = answers[q.id] === i ? "checked" : "";
+        lbl.innerHTML = '<input type="radio" name="' + q.id + '" value="' + i + '" ' + checked + '/> ' + opt;
+        lbl.querySelector("input").addEventListener("change", () => { answers[q.id] = i; saveState(); });
+        div.appendChild(lbl);
+      });
+    } else {
+      const ta = document.createElement("textarea"); ta.value = answers[q.id] || "";
+      ta.addEventListener("input", () => { answers[q.id] = ta.value; saveState(); });
+      div.appendChild(ta);
+    }
+    c.appendChild(div);
+  }
+}
+function buildPayload(){
+  let autoScore = 0;
+  for (const q of QUESTIONS) if (q.type === "mcq" && answers[q.id] === q.ans) autoScore += q.pts;
+  return { team:"Cyber Ops VUT", exam:"ASC Tryout Theory & Fit (100 pts)", candidateCode: document.getElementById("candCode").value.trim() || "ANON", submittedAt: new Date().toISOString(), remainingSec, autoScore, audit, answers };
+}
+function downloadFile(name, content, mime){
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([content], { type: mime })); a.download = name; a.click();
+}
+function formatTxt(p){
+  return ["TEAM: " + p.team + " | EXAM: " + p.exam, "CANDIDATE: " + p.candidateCode + " | SUBMITTED: " + p.submittedAt, "AUTO SCORE: " + p.autoScore + " | TAB/BLUR: " + (p.audit.tabSwitches + p.audit.blurEvents) + " | FS EXITS: " + p.audit.fullscreenExits, "", ...QUESTIONS.map(q => q.id + " (" + q.pts + " pts): " + (q.type==="mcq" ? (q.opts[p.answers[q.id]] ?? "[no answer]") : (p.answers[q.id] || "[no answer]")))].join("\n");
+}
+function submitExam(auto){
+  if (submitted) return; submitted = true; saveState();
+  const payload = buildPayload();
+  document.getElementById("examCard").classList.add("hidden");
+  document.getElementById("doneCard").classList.remove("hidden");
+  document.getElementById("summaryPre").textContent = JSON.stringify(payload, null, 2);
+  if (auto) alert("Time expired - your exam has been locked for export.");
+}
+function renderGrader(payload){
+  manualScores = {}; let auto = 0;
+  const list = document.getElementById("graderList");
+  list.innerHTML = '<p class="muted">Candidate: <strong>' + (payload.candidateCode || "ANON") + '</strong> | Tab/Blur: <strong>' + ((payload.audit && (payload.audit.tabSwitches||0)+(payload.audit.blurEvents||0)) || 0) + '</strong> | FS Exits: <strong>' + ((payload.audit && payload.audit.fullscreenExits) || 0) + '</strong></p>';
+  for (const q of QUESTIONS){
+    const val = payload.answers && payload.answers[q.id];
+    const box = document.createElement("div"); box.className = "q";
+    if (q.type === "mcq"){
+      const ok = val === q.ans; if (ok) auto += q.pts;
+      box.innerHTML = '<strong>' + q.id + ' (Auto: ' + (ok?q.pts:0) + '/' + q.pts + ')</strong><div class="muted">' + (q.opts[val] ?? "[no answer]") + ' (Key: ' + q.opts[q.ans] + ')</div>';
+    } else {
+      manualScores[q.id] = 0;
+      const tieTag = TIE_IDS.includes(q.id) ? " [TIE-BREAKER]" : "";
+      box.innerHTML = '<strong>' + q.id + tieTag + ' (Max ' + q.pts + ')</strong><div>' + String(val || "[no answer]").replace(/</g,"&lt;") + '</div><label class="muted">Score: <input type="number" min="0" max="' + q.pts + '" step="0.5" value="0" style="width:80px;"/></label>';
+      box.querySelector("input").addEventListener("input", e => { manualScores[q.id] = Math.min(q.pts, Math.max(0, parseFloat(e.target.value) || 0)); updateGraderTotals(auto); });
+    }
+    list.appendChild(box);
+  }
+  updateGraderTotals(auto);
+}
+function updateGraderTotals(auto){
+  const manualSum = Object.values(manualScores).reduce((a,b)=>a+b,0);
+  const tieSum = TIE_IDS.reduce((a,id)=>a+(manualScores[id]||0),0);
+  document.getElementById("graderScorePill").textContent = "Score: " + (auto + manualSum).toFixed(1) + " / 100";
+  document.getElementById("tiePill").textContent = "Tie-Breaker (Q2,Q4,Q15,Q16,Q19): " + tieSum.toFixed(1) + " / 27";
+}
+document.getElementById("startBtn").addEventListener("click", async () => {
+  const code = document.getElementById("candCode").value.trim();
+  if (!code) return alert("Enter an anonymous candidate code first.");
+  if (!document.getElementById("pledgeBox").checked) return alert("Accept the honor pledge first.");
+  document.getElementById("candBadge").textContent = code;
+  document.getElementById("checkinCard").classList.add("hidden");
+  document.getElementById("examCard").classList.remove("hidden");
+  renderQuestions(); saveState();
+  try { if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen(); } catch {}
+});
+document.getElementById("submitBtn").addEventListener("click", () => submitExam(false));
+document.getElementById("exportJsonBtn").addEventListener("click", () => { const p = buildPayload(); downloadFile(p.candidateCode + "_asc_tryout.json", JSON.stringify(p, null, 2), "application/json"); });
+document.getElementById("exportTxtBtn").addEventListener("click", () => { const p = buildPayload(); downloadFile(p.candidateCode + "_asc_tryout.txt", formatTxt(p), "text/plain"); });
+document.getElementById("doneJsonBtn").addEventListener("click", () => { const p = buildPayload(); downloadFile(p.candidateCode + "_asc_tryout.json", JSON.stringify(p, null, 2), "application/json"); });
+document.getElementById("doneTxtBtn").addEventListener("click", () => { const p = buildPayload(); downloadFile(p.candidateCode + "_asc_tryout.txt", formatTxt(p), "text/plain"); });
+document.getElementById("toggleReviewBtn").addEventListener("click", () => document.getElementById("graderCard").classList.toggle("hidden"));
+document.getElementById("loadJsonBtn").addEventListener("click", () => { try { renderGrader(JSON.parse(document.getElementById("graderInput").value)); } catch { alert("Invalid JSON."); } });
+["copy","cut","paste","contextmenu"].forEach(ev => document.addEventListener(ev, e => { if (!document.getElementById("examCard").classList.contains("hidden")) e.preventDefault(); }));
+document.addEventListener("visibilitychange", () => { if (document.hidden) logAudit("tab"); });
+window.addEventListener("blur", () => logAudit("blur"));
+document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) logAudit("fs_exit"); });
+setInterval(() => {
+  if (submitted || document.getElementById("examCard").classList.contains("hidden")) return;
+  remainingSec = Math.max(0, remainingSec - 1);
+  const m = String(Math.floor(remainingSec / 60)).padStart(2, "0");
+  const s = String(remainingSec % 60).padStart(2, "0");
+  document.getElementById("timerPill").textContent = m + ":" + s;
+  if (remainingSec === 0) submitExam(true);
+  if (remainingSec % 15 === 0) saveState();
+}, 1000);
+const saved = localStorage.getItem(STORAGE_KEY);
+if (saved) {
+  try {
+    const d = JSON.parse(saved);
+    if (d.candCode) document.getElementById("candCode").value = d.candCode;
+    remainingSec = (d.remainingSec != null) ? d.remainingSec : remainingSec;
+    answers = d.answers || {}; audit = d.audit || audit;
+    document.getElementById("auditPill").textContent = "Tab/Blur: " + (audit.tabSwitches + audit.blurEvents);
+  } catch {}
+}
+</script>
+</body>
+</html>
