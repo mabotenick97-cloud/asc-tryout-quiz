@@ -49,6 +49,7 @@
       </div>
     </section>
     <section class="card hidden" id="examCard">
+      <div id="auditBanner" class="hidden" style="background:#3a2608;border:1px solid #f59e0b;color:#fde68a;padding:10px 12px;border-radius:8px;margin-bottom:12px;"><strong>Focus warning:</strong> Leaving the tab, window, or fullscreen is logged with timestamps and away duration in your export.</div>
       <div id="questionsContainer"></div>
       <div class="row" style="margin-top:20px;">
         <button id="submitBtn" type="button">Submit Exam</button>
@@ -103,14 +104,38 @@ const QUESTIONS = [
 const TIE_IDS = ["Q2","Q4","Q15","Q16","Q19"];
 const STORAGE_KEY = "cyberops_asc_tryout_v1";
 let remainingSec = 75 * 60, submitted = false, answers = {}, manualScores = {};
-let audit = { tabSwitches:0, blurEvents:0, fullscreenExits:0, events:[] };
-function logAudit(kind){
+let awayStartedAt = null;
+let audit = { tabSwitches:0, blurEvents:0, fullscreenExits:0, totalAwaySec:0, events:[] };
+function updateAuditPill(){
+  const total = (audit.tabSwitches||0) + (audit.blurEvents||0);
+  const away = audit.totalAwaySec || 0;
+  document.getElementById("auditPill").textContent = "Tab/Blur: " + total + " (" + away + "s)";
+}
+function startAway(kind){
   if (submitted || document.getElementById("examCard").classList.contains("hidden")) return;
   if (kind==="tab") audit.tabSwitches++;
   if (kind==="blur") audit.blurEvents++;
   if (kind==="fs_exit") audit.fullscreenExits++;
-  audit.events.push({ kind, at: new Date().toISOString() });
-  document.getElementById("auditPill").textContent = "Tab/Blur: " + (audit.tabSwitches + audit.blurEvents);
+  if (!awayStartedAt) awayStartedAt = Date.now();
+  audit.events.push({ kind, at: new Date().toISOString(), durationSec: null });
+  document.getElementById("auditBanner").classList.remove("hidden");
+  updateAuditPill();
+  saveState();
+}
+function endAway(kind){
+  if (!awayStartedAt) return;
+  const dur = Math.max(0, Math.round((Date.now() - awayStartedAt) / 1000));
+  awayStartedAt = null;
+  audit.totalAwaySec = (audit.totalAwaySec || 0) + dur;
+  for (let i = audit.events.length - 1; i >= 0; i--) {
+    if (audit.events[i].durationSec === null) {
+      audit.events[i].durationSec = dur;
+      audit.events[i].returnedAt = new Date().toISOString();
+      audit.events[i].returnKind = kind;
+      break;
+    }
+  }
+  updateAuditPill();
   saveState();
 }
 function saveState(){
@@ -146,7 +171,9 @@ function downloadFile(name, content, mime){
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([content], { type: mime })); a.download = name; a.click();
 }
 function formatTxt(p){
-  return ["TEAM: " + p.team + " | EXAM: " + p.exam, "CANDIDATE: " + p.candidateCode + " | SUBMITTED: " + p.submittedAt, "AUTO SCORE: " + p.autoScore + " | TAB/BLUR: " + (p.audit.tabSwitches + p.audit.blurEvents) + " | FS EXITS: " + p.audit.fullscreenExits, "", ...QUESTIONS.map(q => q.id + " (" + q.pts + " pts): " + (q.type==="mcq" ? (q.opts[p.answers[q.id]] ?? "[no answer]") : (p.answers[q.id] || "[no answer]")))].join("\n");
+  const a = p.audit || {};
+  const logs = (a.events || []).map(e => "  - " + e.at + " | " + e.kind + (e.durationSec != null ? " | away " + e.durationSec + "s" : ""));
+  return ["TEAM: " + p.team + " | EXAM: " + p.exam, "CANDIDATE: " + p.candidateCode + " | SUBMITTED: " + p.submittedAt, "AUTO SCORE: " + p.autoScore + " | TAB/BLUR: " + ((a.tabSwitches||0)+(a.blurEvents||0)) + " | FS EXITS: " + (a.fullscreenExits||0) + " | TOTAL AWAY: " + (a.totalAwaySec||0) + "s", "AUDIT LOG:", ...(logs.length ? logs : ["  - none"]), "", ...QUESTIONS.map(q => q.id + " (" + q.pts + " pts): " + (q.type==="mcq" ? (q.opts[p.answers[q.id]] ?? "[no answer]") : (p.answers[q.id] || "[no answer]")))].join("\n");
 }
 function submitExam(auto){
   if (submitted) return; submitted = true; saveState();
@@ -200,9 +227,10 @@ document.getElementById("doneTxtBtn").addEventListener("click", () => { const p 
 document.getElementById("toggleReviewBtn").addEventListener("click", () => document.getElementById("graderCard").classList.toggle("hidden"));
 document.getElementById("loadJsonBtn").addEventListener("click", () => { try { renderGrader(JSON.parse(document.getElementById("graderInput").value)); } catch { alert("Invalid JSON."); } });
 ["copy","cut","paste","contextmenu"].forEach(ev => document.addEventListener(ev, e => { if (!document.getElementById("examCard").classList.contains("hidden")) e.preventDefault(); }));
-document.addEventListener("visibilitychange", () => { if (document.hidden) logAudit("tab"); });
-window.addEventListener("blur", () => logAudit("blur"));
-document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) logAudit("fs_exit"); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) startAway("tab"); else endAway("tab_return"); });
+window.addEventListener("blur", () => startAway("blur"));
+window.addEventListener("focus", () => endAway("focus_return"));
+document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) startAway("fs_exit"); });
 setInterval(() => {
   if (submitted || document.getElementById("examCard").classList.contains("hidden")) return;
   remainingSec = Math.max(0, remainingSec - 1);
@@ -219,9 +247,10 @@ if (saved) {
     if (d.candCode) document.getElementById("candCode").value = d.candCode;
     remainingSec = (d.remainingSec != null) ? d.remainingSec : remainingSec;
     answers = d.answers || {}; audit = d.audit || audit;
-    document.getElementById("auditPill").textContent = "Tab/Blur: " + (audit.tabSwitches + audit.blurEvents);
+    updateAuditPill();
   } catch {}
 }
 </script>
 </body>
 </html>
+
